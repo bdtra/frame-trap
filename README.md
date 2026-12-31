@@ -2,6 +2,8 @@
 
 **CH-03 // Tempo-Synced Time & Gate Engine** by Detra Audio
 
+*Inspired by [LDER](https://x.com/respectyourLDER), who wished Ableton had Gross Beat.*
+
 ![Frame Trap UI](assets/ui_preview.png)
 
 Frame Trap is a free, open-source tempo-synced time and volume/gate shaper for **Ableton Live, FL Studio, and REAPER**, available as **VST3** and **CLAP** on Windows, macOS (Apple Silicon and Intel), and Linux.
