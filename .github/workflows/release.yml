@@ -1,0 +1,147 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and publish (for example v1.0.0)'
+        required: false
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-windows:
+    name: Windows x64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test --lib
+      - name: Bundle
+        run: cargo xtask bundle frame_trap --release
+      - name: Package
+        shell: bash
+        run: |
+          cd target/bundled
+          ls -la
+          7z a -tzip ../../Frame-Trap-Windows-x64.zip "Frame Trap.vst3" "Frame Trap.clap"
+          7z l ../../Frame-Trap-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Frame-Trap-Windows-x64
+          path: Frame-Trap-Windows-x64.zip
+          if-no-files-found: error
+
+  build-macos:
+    name: macOS ${{ matrix.label }}
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: AppleSilicon
+            target: aarch64-apple-darwin
+          - label: Intel
+            target: x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test --lib
+      - name: Bundle
+        run: cargo xtask bundle frame_trap --release --target ${{ matrix.target }}
+      - name: Package
+        run: |
+          cd target/bundled
+          ls -la
+          ditto -c -k --keepParent "Frame Trap.vst3" "../../Frame-Trap-macOS-${{ matrix.label }}.vst3.zip"
+          rm -f "../../Frame-Trap-macOS-${{ matrix.label }}.zip"
+          mkdir -p stage
+          ditto "Frame Trap.vst3" "stage/Frame Trap.vst3"
+          ditto "Frame Trap.clap" "stage/Frame Trap.clap"
+          ditto -c -k stage "../../Frame-Trap-macOS-${{ matrix.label }}.zip"
+          rm -f "../../Frame-Trap-macOS-${{ matrix.label }}.vst3.zip"
+          unzip -l "../../Frame-Trap-macOS-${{ matrix.label }}.zip"
+          lipo -info "Frame Trap.vst3/Contents/MacOS/Frame Trap" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Frame-Trap-macOS-${{ matrix.label }}
+          path: Frame-Trap-macOS-${{ matrix.label }}.zip
+          if-no-files-found: error
+
+  build-linux:
+    name: Linux x64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev pkg-config libxcb1-dev libxcb-dri2-0-dev libxcb-icccm4-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test --lib
+      - name: Bundle
+        run: cargo xtask bundle frame_trap --release
+      - name: Package
+        run: |
+          cd target/bundled
+          ls -la
+          zip -r ../../Frame-Trap-Linux-x64.zip "Frame Trap.vst3" "Frame Trap.clap"
+          unzip -l ../../Frame-Trap-Linux-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Frame-Trap-Linux-x64
+          path: Frame-Trap-Linux-x64.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: [build-windows, build-macos, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: List artifacts
+        run: ls -la artifacts
+      - name: Create or update release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: Frame Trap ${{ github.event.inputs.tag || github.ref_name }}
+          files: artifacts/*.zip
+          fail_on_unmatched_files: true
+          body: |
+            Frame Trap ${{ github.event.inputs.tag || github.ref_name }} by Detra Audio.
+
+            A free, open-source tempo-synced time and volume/gate engine (VST3 and CLAP) for Ableton Live, FL Studio, and REAPER.
+
+            Downloads:
+            - `Frame-Trap-Windows-x64.zip`: Windows x64
+            - `Frame-Trap-macOS-AppleSilicon.zip`: macOS on Apple Silicon
+            - `Frame-Trap-macOS-Intel.zip`: macOS on Intel
+            - `Frame-Trap-Linux-x64.zip`: Linux x64
+
+            Each zip contains `Frame Trap.vst3` and `Frame Trap.clap`.
+
+            Highlights: 252 original presets across 7 banks, 36-slot pad matrices, MIDI slot triggering (C1-B3 for Time, C4-B6 for Volume), Bass-Safe LR4 split, clickless de-click crossfader, 1/2 to 4 bar loop lengths, HOST/FREE transport sync, live waveform display, Tape Drive, Wow & Flutter, DJ Tilt, Smear, and Mutate.
+
+            Note: the builds are unsigned. On macOS, if the plugin does not load, run `xattr -cr` on the installed bundles (see the README for install paths).
+
+            Licensed under the MIT License.

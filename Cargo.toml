@@ -1,0 +1,25 @@
+[workspace]
+members = ["xtask"]
+
+[package]
+name = "frame_trap"
+version = "1.0.0"
+edition = "2021"
+authors = ["Brandon Detra"]
+description = "Frame Trap: CH-03 Tempo-Synced Time & Gate Engine by Detra Audio"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[[bin]]
+name = "render_preview"
+path = "src/bin/render_preview.rs"
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", features = ["assert_process_allocs"] }
+nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug.git" }
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+opt-level = 3
